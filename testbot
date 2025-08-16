@@ -1,0 +1,112 @@
+from telegram import Update, ChatPermissions
+from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
+from telegram.error import BadRequest
+
+TOKEN = "YOUR_BOT_TOKEN"
+
+# بررسی ادمین بودن
+async def is_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    member = await context.bot.get_chat_member(chat_id, user_id)
+    return member.status in ["administrator", "creator"]
+
+# گرفتن کاربر هدف از ریپلای یا آرگومان
+async def get_target_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat_id = update.effective_chat.id
+    
+    # حالت 1: ریپلای
+    if update.message.reply_to_message:
+        return update.message.reply_to_message.from_user.id, update.message.reply_to_message.from_user.first_name
+    
+    # حالت 2 و 3: آرگومان
+    if context.args:
+        arg = context.args[0].replace("@", "")
+        try:
+            # اگر عدد است (آیدی عددی)
+            target_id = int(arg)
+            member = await context.bot.get_chat_member(chat_id, target_id)
+        except ValueError:
+            # اگر متن است (یوزرنیم)
+            member = await context.bot.get_chat_member(chat_id, arg)
+        return member.user.id, member.user.first_name
+
+    return None, None
+
+# دستور خفه
+async def khafe(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await is_admin(update, context):
+        await update.message.reply_text("❌ فقط ادمین‌ها می‌توانند این کار را انجام دهند.")
+        return
+    
+    target_id, target_name = await get_target_user(update, context)
+    if not target_id:
+        await update.message.reply_text("📌 استفاده: /خفه [ریپلای یا یوزرنیم یا آیدی عددی]")
+        return
+    
+    try:
+        await context.bot.restrict_chat_member(
+            update.effective_chat.id,
+            target_id,
+            permissions=ChatPermissions(can_send_messages=False)
+        )
+        await update.message.reply_text(f"🔇 {target_name} خفه شد!")
+    except BadRequest:
+        await update.message.reply_text("❌ نتوانستم این کاربر را محدود کنم.")
+
+# دستور خدافظ
+async def khodafez(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await is_admin(update, context):
+        await update.message.reply_text("❌ فقط ادمین‌ها می‌توانند این کار را انجام دهند.")
+        return
+
+    target_id, target_name = await get_target_user(update, context)
+    if not target_id:
+        await update.message.reply_text("📌 استفاده: /خدافظ [ریپلای یا یوزرنیم یا آیدی عددی]")
+        return
+    
+    try:
+        await context.bot.ban_chat_member(update.effective_chat.id, target_id)
+        await update.message.reply_text(f"🚫 {target_name} از گروه حذف شد!")
+    except BadRequest:
+        await update.message.reply_text("❌ نتوانستم این کاربر را حذف کنم.")
+
+# دستور گودرت
+async def godrat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await is_admin(update, context):
+        await update.message.reply_text("❌ فقط ادمین‌ها می‌توانند این کار را انجام دهند.")
+        return
+
+    target_id, target_name = await get_target_user(update, context)
+    if not target_id:
+        await update.message.reply_text("📌 استفاده: /گودرت [ریپلای یا یوزرنیم یا آیدی عددی]")
+        return
+
+    try:
+        await context.bot.promote_chat_member(
+            update.effective_chat.id,
+            target_id,
+            can_manage_chat=True,
+            can_change_info=True,
+            can_delete_messages=True,
+            can_invite_users=True,
+            can_restrict_members=True,
+            can_pin_messages=True,
+            can_promote_members=False
+        )
+        await update.message.reply_text(f"⚡ {target_name} حالا ادمین شد!")
+    except BadRequest:
+        await update.message.reply_text("❌ نتوانستم این کاربر را ادمین کنم.")
+
+# شروع
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("🤖 سلام! من ربات مدیریت گروه هستم.")
+
+# اجرای ربات
+app = ApplicationBuilder().token(TOKEN).build()
+app.add_handler(CommandHandler("start", start))
+app.add_handler(CommandHandler("خفه", khafe))
+app.add_handler(CommandHandler("خدافظ", khodafez))
+app.add_handler(CommandHandler("گودرت", godrat))
+
+app.run_polling()
